@@ -1,0 +1,111 @@
+from tkinter import *
+from tkinter import ttk
+from tkinter import messagebox
+from PIL import Image, ImageTk
+from database import SessionLocal
+from models import PickupPoints, Users, Orders,GoodSport
+import os
+
+db = SessionLocal()
+
+root = Tk()
+root.geometry("250x300")
+root.resizable(width=False, height=False)
+root.title("Вход")
+
+lbl_login = Label(root, text="Введите логин:")
+lbl_login.pack()
+ent_login = Entry(root)
+ent_login.pack()
+
+lbl_password = Label(root, text="Введите пароль:")
+lbl_password.pack()
+ent_password = Entry(root)
+ent_password.pack()
+
+def open_main_window(fio, role):
+    main_win = Toplevel(root)
+    main_win.geometry("600x600")
+    main_win.title("Товары")
+    main_win.resizable(width=False, height=False)
+
+    lbl_user = Label(main_win, text=f"Вы вошли как {role} - {fio} ")
+    lbl_user.pack(anchor = "ne")
+    def logout():
+        main_win.destroy()
+        root.deiconify()
+    Button(main_win, text = "Выйти", command=logout).pack(anchor="nw")
+
+    def get_photo(photo_name):
+        path = "picture.png"
+        if photo_name and os.path.exists(photo_name):
+            path = photo_name
+        try:
+            img = Image.open(path)
+            img = img.resize((100,100))
+            return ImageTk.PhotoImage(img)
+        except:
+            placeholder = Image.open("picture.png").resize((100,100))
+            return ImageTk.PhotoImage(placeholder)
+    canvas = Canvas(main_win)
+    scrollbar = Scrollbar(main_win, orient="vertical", command=canvas.yview)
+    list_frame = Frame(canvas)
+    list_frame.bind("<Configure>", lambda e:canvas.configure(scrollregion=canvas.bbox("all")))
+    canvas.create_window((0,0), window=list_frame, anchor = "nw", width=580)
+    canvas.configure(yscrollcommand=scrollbar.set)
+    canvas.pack(side="left", fill="both", expand = True)
+    scrollbar.pack(side = "right", fill="y")
+
+    def load_products():
+        products_from_db = db.query(GoodSport).all()
+        for p in products_from_db:
+            bg_color = "#FFFFFF"
+            if p.quantity == 0:
+                bg_color = "#ADD8E6"
+            elif p.discount and p.discount > 15:
+                bg_color = "#2E8B57"
+            card = Frame(list_frame, relief="solid", bd = 1, pady=5, bg = bg_color)
+            card.pack(fill="x", pady = 5)
+            img = get_photo(p.path_photo)
+            lbl_img = Label(card, image=img, bg = bg_color)
+            lbl_img.image = img
+            lbl_img.pack(side="left", padx = 10)
+            info_frame = Frame(card, bg = bg_color)
+            info_frame.pack(side = "left", fill = "both", expand = True)
+            Label(info_frame, text = f"{p.category} | {p.name}", bg = bg_color).pack(anchor = "w")
+            Label(info_frame, text=f"Производитель{p.manufacturer} | Поставщик{p.supplier}", bg=bg_color).pack(anchor="w")
+            Label(info_frame, text=f"На складе: {p.quantity} {p.unit}", bg=bg_color).pack(anchor="w")
+
+            price_frame = Frame(info_frame, bg = bg_color)
+            price_frame.pack(anchor = "w")
+            if p.discount and p.discount > 0:
+                new_price = round(p.price * (1-p.discount/100), 2)
+                Label(price_frame, text = f"{p.price} руб.", font = ("Times New Roman",11, "overstrike"), bg = bg_color, fg = "red").pack(side="left")
+                Label(price_frame, text=f"  {new_price} руб.", bg=bg_color, fg = "black").pack(side="left")
+            else:
+                Label(price_frame, text=f"{p.price} руб.", bg=bg_color).pack(side="left")
+
+    load_products()
+
+def try_login():
+    login_val = ent_login.get()
+    password_val = ent_password.get()
+    user = db.query(Users).filter(Users.login == login_val, Users.password == password_val).first()
+    if user:
+        root.withdraw()
+        open_main_window(user.fio, user.role)
+    else:
+        messagebox.showerror("Ошибка","Неправильный логин или пароль!")
+
+def enter_as_guest():
+    root.withdraw()
+    open_main_window("Гость","(Гость)")
+
+but_LogIn = Button(root,text = "Войти", bg = "yellow", command = try_login)
+but_LogIn.pack(pady = 5)
+
+but_guest = Button(root, text = "Войти как гость", command = enter_as_guest)
+but_guest.pack(pady = 5)
+
+root.mainloop()
+db.close()
